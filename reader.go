@@ -51,7 +51,7 @@ func ReadAny(r *bufio.Reader) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			return nil, errors.New(line)
+			return nil, RedisError(line)
 		}
 	case ':':
 		{

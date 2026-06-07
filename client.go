@@ -1,0 +1,66 @@
+package redisc
+
+import (
+	"context"
+	"net"
+	"sync"
+)
+
+type Client struct {
+	lock sync.Mutex
+
+	authinfo *AuthInfo
+	dial     func(ctx context.Context) (net.Conn, error)
+
+	conn *Conn
+}
+
+func NewClient(dial func(ctx context.Context) (net.Conn, error), authinfo *AuthInfo) *Client {
+	return &Client{
+		authinfo: authinfo,
+		dial:     dial,
+	}
+}
+
+func (cli *Client) Exec(ctx context.Context, args ...any) (any, error) {
+	cli.lock.Lock()
+	defer cli.lock.Unlock()
+
+	var val any
+	var err error
+	for range 3 {
+		if cli.conn == nil {
+			conn, err := OpenConn(ctx, cli.dial, cli.authinfo)
+			if err != nil {
+				return nil, err
+			}
+			cli.conn = conn
+		}
+		val, err = cli.conn.Exec(ctx, args...)
+		if err != nil {
+			if _, isre := err.(RedisError); !isre {
+				_ = cli.conn.Close()
+				cli.conn = nil
+				continue
+			}
+			return nil, err
+		}
+		return val, nil
+	}
+	return val, err
+}
+
+func (cli *Client) Close() error {
+	cli.lock.Lock()
+	defer cli.lock.Unlock()
+	return cli.UnsafeClose()
+}
+
+func (cli *Client) UnsafeClose() error {
+	if cli.conn == nil {
+		return nil
+	}
+	err := cli.conn.Close()
+	cli.conn = nil
+	return err
+}

@@ -91,7 +91,13 @@ func (conn *Conn) Exec(ctx context.Context, args ...any) (any, error) {
 	}
 
 	conn.lock.Lock()
-	defer conn.lock.Unlock()
+	stop := context.AfterFunc(ctx, func() {
+		_ = conn.Close()
+	})
+	defer func() {
+		stop()
+		conn.lock.Unlock()
+	}()
 
 	deadline, ok := ctx.Deadline()
 	if ok {
