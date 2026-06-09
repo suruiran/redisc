@@ -13,6 +13,8 @@ type Client struct {
 	dial     func(ctx context.Context) (net.Conn, error)
 
 	conn *Conn
+
+	scriptsmap sync.Map
 }
 
 func NewClient(dial func(ctx context.Context) (net.Conn, error), authinfo *AuthInfo) *Client {
@@ -40,7 +42,7 @@ func (cli *Client) Exec(ctx context.Context, cmd Command) (any, error) {
 	var err error
 	for range rc {
 		if cli.conn == nil {
-			conn, err := OpenConn(ctx, cli.dial, cli.authinfo)
+			conn, err := _OpenConn(ctx, cli.dial, cli.authinfo)
 			if err != nil {
 				if _, isre := err.(RedisError); !isre {
 					if ctx.Err() != nil {
@@ -52,7 +54,7 @@ func (cli *Client) Exec(ctx context.Context, cmd Command) (any, error) {
 			}
 			cli.conn = conn
 		}
-		val, err = cli.conn.Exec(ctx, cmd.Args...)
+		val, err = cli.conn._Exec(ctx, cmd.Args...)
 		if err != nil {
 			if _, isre := err.(RedisError); !isre {
 				_ = cli.conn.Close()

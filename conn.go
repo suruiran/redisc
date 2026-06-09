@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,7 +32,7 @@ type AuthInfo struct {
 	Password string `json:"password"`
 }
 
-func OpenConn(ctx context.Context, dial func(context.Context) (net.Conn, error), authinfo *AuthInfo) (*Conn, error) {
+func _OpenConn(ctx context.Context, dial func(context.Context) (net.Conn, error), authinfo *AuthInfo) (*Conn, error) {
 	conn := &Conn{}
 
 	if authinfo != nil {
@@ -62,7 +64,7 @@ func (conn *Conn) auth(ctx context.Context) error {
 			args = append(args, conn.name)
 		}
 		args = append(args, conn.passwd)
-		val, err := conn.Exec(ctx, args...)
+		val, err := conn._Exec(ctx, args...)
 		if err != nil {
 			return err
 		}
@@ -72,7 +74,7 @@ func (conn *Conn) auth(ctx context.Context) error {
 	}
 	if conn.db != 0 {
 		var args = []any{"select", conn.db}
-		val, err := conn.Exec(ctx, args...)
+		val, err := conn._Exec(ctx, args...)
 		if err != nil {
 			return err
 		}
@@ -85,7 +87,7 @@ func (conn *Conn) auth(ctx context.Context) error {
 
 var ErrClosed = errors.New("redisc: closed")
 
-func (conn *Conn) Exec(ctx context.Context, args ...any) (any, error) {
+func (conn *Conn) _Exec(ctx context.Context, args ...any) (any, error) {
 	if conn.closed.Load() {
 		return nil, ErrClosed
 	}
@@ -113,11 +115,25 @@ func (conn *Conn) Exec(ctx context.Context, args ...any) (any, error) {
 		}()
 	}
 
+	var tdb int16 = -1
+	if len(args) == 2 {
+		fa, sa := args[0], args[1]
+		cmd, ok := fa.(string)
+		if ok && strings.ToLower(cmd) == "select" {
+			if nv, err := strconv.ParseUint(strings.TrimSpace(fmt.Sprintf("%v", sa)), 10, 16); err == nil {
+				tdb = int16(nv)
+			}
+		}
+	}
 	err := WriteArgs(conn.w, args)
 	if err != nil {
 		return nil, err
 	}
-	return ReadAny(conn.r)
+	vv, err := ReadAny(conn.r)
+	if isok(vv) && tdb != -1 {
+		conn.db = tdb
+	}
+	return vv, err
 }
 
 func (conn *Conn) Close() error {
