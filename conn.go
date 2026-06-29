@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -85,11 +84,21 @@ func (conn *Conn) auth(ctx context.Context) error {
 	return nil
 }
 
-var ErrClosed = errors.New("redisc: closed")
+var (
+	ErrClosed           = errors.New("redisc: closed")
+	ErrCanNotExecSelect = errors.New("redisc: prevent to exec `select`")
+)
 
 func (conn *Conn) _Exec(ctx context.Context, args ...any) (any, error) {
 	if conn.closed.Load() {
 		return nil, ErrClosed
+	}
+
+	if len(args) > 0 {
+		cmd, ok := args[0].(string)
+		if ok && strings.ToLower(cmd) == "select" {
+			return nil, ErrCanNotExecSelect
+		}
 	}
 
 	conn.lock.Lock()
@@ -115,25 +124,11 @@ func (conn *Conn) _Exec(ctx context.Context, args ...any) (any, error) {
 		}()
 	}
 
-	var tdb int16 = -1
-	if len(args) == 2 {
-		fa, sa := args[0], args[1]
-		cmd, ok := fa.(string)
-		if ok && strings.ToLower(cmd) == "select" {
-			if nv, err := strconv.ParseUint(strings.TrimSpace(fmt.Sprintf("%v", sa)), 10, 16); err == nil {
-				tdb = int16(nv)
-			}
-		}
-	}
 	err := WriteArgs(conn.w, args)
 	if err != nil {
 		return nil, err
 	}
-	vv, err := ReadAny(conn.r)
-	if isok(vv) && tdb != -1 {
-		conn.db = tdb
-	}
-	return vv, err
+	return ReadAny(conn.r)
 }
 
 func (conn *Conn) Close() error {

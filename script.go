@@ -14,7 +14,7 @@ func (cli *Client) EvalScript(ctx context.Context, script string, keys []string,
 	}
 
 	if sh == "" {
-		val, err := cli.Exec(ctx, Command{Args: []any{"script", "load", script}})
+		val, err := cli.Exec(ctx, "script", "load", script)
 		if err != nil {
 			return nil, err
 		}
@@ -25,13 +25,13 @@ func (cli *Client) EvalScript(ctx context.Context, script string, keys []string,
 		cli.scriptsmap.Store(script, sh)
 	}
 
-	evalcmd := Command{Args: []any{"evalsha", sh, len(keys)}}
+	execargs := []any{"evalsha", sh, len(keys)}
 	for _, k := range keys {
-		evalcmd.Args = append(evalcmd.Args, k)
+		execargs = append(execargs, k)
 	}
-	evalcmd.Args = append(evalcmd.Args, args...)
+	execargs = append(execargs, args...)
 
-	rv, err := cli.Exec(ctx, evalcmd)
+	rv, err := cli.Exec(ctx, execargs...)
 	if re, ok := err.(RedisError); ok && strings.HasPrefix(re.Error(), "NOSCRIPT") {
 		cli.scriptsmap.Delete(script)
 		return cli.EvalScript(ctx, script, keys, args)
