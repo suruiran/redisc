@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
-	"strings"
+	"unsafe"
 )
 
 const NULL = RedisError("redis: null")
@@ -16,19 +16,15 @@ type RedisError string
 func (e RedisError) Error() string { return string(e) }
 
 func readFullLine(r *bufio.Reader) (string, error) {
-	var tmp strings.Builder
-	for {
-		p, more, err := r.ReadLine()
-		if err != nil {
-			return "", err
-		}
-		tmp.Write(p)
-		if more {
-			continue
-		}
-		break
+	line, err := r.ReadBytes('\n')
+	if err != nil {
+		return "", err
 	}
-	return tmp.String(), nil
+	if len(line) < 2 {
+		return "", errors.New("redisc: expected CRLF")
+	}
+	line = line[:len(line)-2]
+	return unsafe.String(unsafe.SliceData(line), len(line)), nil
 }
 
 func ReadAny(r *bufio.Reader) (any, error) {
@@ -139,7 +135,7 @@ func readNewline(r *bufio.Reader) error {
 		return err
 	}
 	if b != '\n' {
-		return errors.New("redisc: expected NL")
+		return errors.New("redisc: expected LF")
 	}
 	return nil
 }
