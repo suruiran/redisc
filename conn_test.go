@@ -24,7 +24,7 @@ func TestConn(t *testing.T) {
 	}
 	defer conn.Close()
 
-	fmt.Println(conn._Exec(ctx, "scan", 0))
+	fmt.Println(conn._Exec(ctx, "info", "server"))
 }
 
 func TestEvalScript(t *testing.T) {
