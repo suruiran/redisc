@@ -73,7 +73,7 @@ func (conn *Conn) auth(ctx context.Context) error {
 	}
 	if conn.db != 0 {
 		var args = []any{"select", conn.db}
-		val, err := conn._Exec(ctx, args...)
+		val, err := conn._Exec(context.WithValue(ctx, _IsAuthSelectKey, true), args...)
 		if err != nil {
 			return err
 		}
@@ -84,9 +84,13 @@ func (conn *Conn) auth(ctx context.Context) error {
 	return nil
 }
 
+type _CtxKeyType string
+
 var (
 	ErrClosed           = errors.New("redisc: closed")
 	ErrCanNotExecSelect = errors.New("redisc: prevent to exec `select`")
+
+	_IsAuthSelectKey = (_CtxKeyType)("__IS_AUTH_SELECT__")
 )
 
 func (conn *Conn) _Exec(ctx context.Context, args ...any) (any, error) {
@@ -96,7 +100,7 @@ func (conn *Conn) _Exec(ctx context.Context, args ...any) (any, error) {
 
 	if len(args) > 0 {
 		cmd, ok := args[0].(string)
-		if ok && strings.ToLower(cmd) == "select" {
+		if ok && strings.ToLower(cmd) == "select" && ctx.Value(_IsAuthSelectKey) == nil {
 			return nil, ErrCanNotExecSelect
 		}
 	}
