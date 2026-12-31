@@ -16,7 +16,7 @@ type Conn struct {
 	lock   sync.Mutex
 	closed atomic.Bool
 
-	db     int16
+	db     int64
 	name   string
 	passwd string
 
@@ -26,7 +26,7 @@ type Conn struct {
 }
 
 type AuthInfo struct {
-	DB       int16  `json:"db"`
+	DB       int64  `json:"db"`
 	Name     string `json:"name"`
 	Password string `json:"password"`
 }
